@@ -89,16 +89,12 @@ def test_no_trumps_joker_wins_when_played_off_suit():
     assert trick_winner(trick, None) == 2
 
 
-def test_leading_the_joker_in_no_trumps_names_a_suit():
+def test_leading_the_joker_in_no_trumps_or_misere_can_name_any_suit():
+    # trump None covers no trumps, misère and open misère alike.
+    # The leader holds only clubs besides the joker, yet may name any of the four suits.
     hand = [JOKER, parse_card("5C")]
     joker_leads = {p.called_suit for p in legal_plays(hand, [], None) if p.card == JOKER}
     assert joker_leads == {"S", "C", "D", "H"}
-
-
-def test_joker_lead_cannot_name_a_suit_you_have_shown_out_of():
-    hand = [JOKER, parse_card("5C")]
-    joker_leads = {p.called_suit for p in legal_plays(hand, [], None, shown_void={"H", "S"}) if p.card == JOKER}
-    assert joker_leads == {"C", "D"}
 
 
 def test_others_follow_the_suit_named_for_the_joker():

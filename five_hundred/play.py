@@ -7,8 +7,8 @@ In plain words:
 * The joker always wins. Otherwise the highest trump wins, and if nobody
   played a trump, the highest card of the suit that was led wins.
 * In no trumps and misère the joker belongs to no suit, so you may only play
-  it when you cannot follow suit. If you lead it, you name the suit everyone
-  must follow, and it can't be a suit you have already shown you don't have.
+  it when you cannot follow suit. If you lead it, you name any suit, and
+  everyone else must follow that suit.
 """
 
 from dataclasses import dataclass
@@ -34,19 +34,13 @@ def led_suit(lead: CardPlay, trump: str | None) -> str:
     return suit_of(lead.card, trump)
 
 
-def legal_plays(hand: list[Card], trick: list[CardPlay], trump: str | None,
-                shown_void: set[str] = frozenset()) -> list[CardPlay]:
-    """Every play allowed from `hand`, given the cards already in this trick.
-
-    shown_void: suits this player has already failed to follow this hand
-    (only used when they lead the joker in no trumps / misère).
-    """
+def legal_plays(hand: list[Card], trick: list[CardPlay], trump: str | None) -> list[CardPlay]:
+    """Every play allowed from `hand`, given the cards already in this trick."""
     if not trick:
         plays = []
         for card in hand:
             if card.is_joker and trump is None:
-                allowed = [s for s in SUITS if s not in shown_void] or list(SUITS)
-                plays += [CardPlay(card, s) for s in allowed]
+                plays += [CardPlay(card, s) for s in SUITS]  # leader names any suit
             else:
                 plays.append(CardPlay(card))
         return plays

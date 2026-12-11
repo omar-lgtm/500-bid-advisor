@@ -162,6 +162,26 @@ def test_misere_joker_wins_and_sinks_the_bidder():
     assert hand.score_changes == (-250, 0)
 
 
+def test_joker_leader_can_name_a_suit_they_have_already_shown_out_of():
+    p0 = [JOKER] + parse_cards("AC 10C 9C 8C 9S 8S 7S 6S 5S")   # no hearts
+    p1 = parse_cards("AH KH QH JH 10H 9H 8H 7H 5C 6C")
+    p2 = parse_cards("AS KS QS JS 10S KC QC JC 7C 6H")
+    p3 = parse_cards("AD KD QD JD 10D 9D 8D 7D 6D 5D")
+    hand = Hand(dealer=0, hands=[p0, p1, p2, p3], kitty=parse_cards("4D 5H 4H"))
+    hand.apply(parse_bid("6NT"))                          # P1 bids, the rest pass
+    for _ in range(3):
+        hand.apply(PASS)
+    hand.apply(parse_cards("4D 5H 4H"))
+    for card in ["AH", "6H", "5D", "5S"]:                 # P0 can't follow hearts
+        hand.apply(parse_cards(card)[0])
+    for card in ["5C", "KC", "6D", "AC"]:                 # P0 wins with the ace of clubs
+        hand.apply(parse_cards(card)[0])
+    assert hand.current_player == 0
+    assert {p.called_suit for p in hand.legal_actions() if p.card == JOKER} == {"S", "C", "D", "H"}
+    hand.apply(CardPlay(JOKER, called_suit="H"))          # names hearts anyway
+    assert {p.card for p in hand.legal_actions()} == set(parse_cards("KH QH JH 10H 9H 8H 7H"))
+
+
 def test_dealer_moves_left_every_hand_including_redeals():
     players = [RandomPlayer(random.Random(i)) for i in range(4)]
     game = Game(players, rng=random.Random(3), first_dealer=2)

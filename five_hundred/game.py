@@ -20,8 +20,8 @@ import random
 from itertools import combinations
 
 from .bidding import OPEN_MISERE, PASS, Auction, Bid
-from .cards import Card, deal, make_deck, suit_of
-from .play import CardPlay, led_suit, legal_plays, trick_winner
+from .cards import Card, deal, make_deck
+from .play import CardPlay, legal_plays, trick_winner
 from .scoring import add_scores, game_winner, score_hand, team_of
 
 BIDDING, KITTY, PLAY, DONE = "bidding", "kitty", "play", "done"
@@ -64,7 +64,6 @@ class Hand:
         self.tricks: list[Trick] = []       # finished tricks
         self.trick: Trick | None = None     # the trick being played
         self.tricks_won = [0, 0, 0, 0]
-        self.shown_void: list[set[str]] = [set() for _ in range(4)]
         self.score_changes: tuple[int, int] | None = None
         self._turn: int | None = None
 
@@ -117,8 +116,7 @@ class Hand:
         if self.phase == KITTY:
             return [tuple(three) for three in combinations(self.hands[self.declarer], 3)]
         if self.phase == PLAY:
-            return legal_plays(self.hands[self._turn], self.trick.plays, self.trump,
-                               self.shown_void[self._turn])
+            return legal_plays(self.hands[self._turn], self.trick.plays, self.trump)
         return []
 
     def apply(self, action) -> None:
@@ -164,10 +162,6 @@ class Hand:
         player = self._turn
         if play not in self.legal_actions():
             raise ValueError(f"player {player} cannot play {play} now")
-        if self.trick.plays:
-            suit = led_suit(self.trick.plays[0], self.trump)
-            if suit_of(play.card, self.trump) != suit:
-                self.shown_void[player].add(suit)  # they couldn't follow suit
         self.hands[player].remove(play.card)
         self.trick.players.append(player)
         self.trick.plays.append(play)

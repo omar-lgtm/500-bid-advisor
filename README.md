@@ -8,7 +8,7 @@ A machine-learning helper for the card game 500 (the Australian / New Zealand ve
 - **Card order in trumps:** joker, then the jack of trumps (right bower), then the other jack of the same colour (left bower, which counts as a trump), then A, K, Q, 10 and down.
 - **Bidding:** starts left of the dealer and goes round. Each bid must beat the last; once you pass you are out. Bids are 6 to 10 tricks in a suit or no trumps, misère (250, between 7NT and 8♠, so 8♠ beats it) and open misère (500, between 10♦ and 10♥). Misère can be bid at any time. If everyone passes, the cards are redealt.
 - **Kitty and play:** the winning bidder picks up the kitty, throws away 3 cards and leads the first trick. You must follow suit if you can. The highest trump wins, or the highest card of the suit led.
-- **Joker in no trumps and misère:** it can only be played when you can't follow suit, and it wins the trick. If you lead it, you name the suit, which can't be one you've already shown you don't have.
+- **Joker in no trumps and misère:** it can only be played when you can't follow suit, and it wins the trick. If you lead it, you name any suit, and everyone else must follow that suit.
 - **Misère:** the bidder's partner sits out. The bidder must lose every trick, and play stops as soon as they win one. In open misère the bidder's cards go face up after the first trick.
 - **Scoring (Avondale):** the bidders win or lose the bid's points. Defenders get 10 per trick (nothing in misère). You can only reach 500 by making a bid, so defending tricks stop at 490. The game ends when the bidding team reaches 500 (win) or falls to −500 (lose).
 

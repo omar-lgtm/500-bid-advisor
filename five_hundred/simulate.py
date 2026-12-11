@@ -61,7 +61,6 @@ def check_hand(hand: Hand) -> None:
     holding = [set(h) for h in hand.dealt_hands]
     holding[declarer] = (holding[declarer] | set(hand.kitty)) - set(hand.discards)
     assert all(len(h) == 10 for h in holding)
-    voids = [set() for _ in range(4)]
     misere = contract.is_misere
     sitting_out = partner_of(declarer) if misere else None
     leader = declarer
@@ -72,13 +71,12 @@ def check_hand(hand: Hand) -> None:
         assert sitting_out not in trick.players
         assert len(set(trick.players)) == len(trick.players)
         for j, (player, play) in enumerate(zip(trick.players, trick.plays)):
-            legal = legal_plays(sorted(holding[player], key=str), trick.plays[:j], hand.trump, voids[player])
+            legal = legal_plays(sorted(holding[player], key=str), trick.plays[:j], hand.trump)
             assert play in legal, f"trick {i}: P{player} played {play}, legal were {legal}"
             if j > 0:
                 suit = led_suit(trick.plays[0], hand.trump)
-                if suit_of(play.card, hand.trump) != suit:
+                if suit_of(play.card, hand.trump) != suit:  # didn't follow: must have had none
                     assert not any(suit_of(c, hand.trump) == suit for c in holding[player])
-                    voids[player].add(suit)
             holding[player].remove(play.card)
         winner = trick.players[trick_winner(trick.plays, hand.trump)]
         assert trick.winner == winner
