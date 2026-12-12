@@ -43,3 +43,38 @@ def test_random_hand_button_deals_ten_cards():
     at.button[0].click().run(timeout=30)
     assert not at.exception
     assert len(at.session_state["hand"]) == 10
+
+
+# Step 5: cards read from a photo must be checked before the odds appear.
+PHOTO_HAND = "JK JH JD AH KH QH 10H AS AC KC".split()
+
+
+def test_cards_read_from_a_photo_wait_for_a_check():
+    at = AppTest.from_file(APP)
+    at.session_state["hand"] = PHOTO_HAND
+    at.session_state["check_photo"] = True  # what the app sets after reading a new photo
+    at.run(timeout=30)
+    assert not at.exception
+    assert not at.success and not at.dataframe  # no odds yet
+    confirm = [b for b in at.button if "show the odds" in b.label]
+    assert confirm and not confirm[0].disabled
+    confirm[0].click().run(timeout=30)
+    assert "Suggested bid" in at.success[0].value and len(at.dataframe) == 3
+
+
+def test_a_photo_hand_with_missing_cards_cannot_be_confirmed():
+    at = AppTest.from_file(APP)
+    at.session_state["hand"] = PHOTO_HAND[:8]
+    at.session_state["check_photo"] = True
+    at.run(timeout=30)
+    confirm = [b for b in at.button if "show the odds" in b.label]
+    assert confirm[0].disabled
+    assert any("Pick 2 more cards" in i.value for i in at.info)
+
+
+def test_dealing_a_random_hand_skips_the_photo_check():
+    at = AppTest.from_file(APP)
+    at.session_state["check_photo"] = True
+    at.run(timeout=30)
+    [b for b in at.button if "random hand" in b.label][0].click().run(timeout=30)
+    assert not at.exception and at.session_state["check_photo"] is False and at.dataframe

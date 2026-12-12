@@ -1,6 +1,6 @@
 # 500 Bid Advisor
 
-A machine-learning helper for the card game 500 (the Australian / New Zealand version). Give it your 10 cards and it tells you the chance of making each bid, including misère and open misère, and which bid has the best expected score. It's built in steps: the rules of the game (step 1), computer players that make practice data (step 2), a model trained on that data, with a small web app (step 3), and misère (step 4).
+A machine-learning helper for the card game 500 (the Australian / New Zealand version). Give it your 10 cards and it tells you the chance of making each bid, including misère and open misère, and which bid has the best expected score. It's built in steps: the rules of the game (step 1), computer players that make practice data (step 2), a model trained on that data, with a small web app (step 3), misère (step 4), and reading your hand from a photo (step 5).
 
 **Try it online:** [500-bid-advisor.streamlit.app](https://500-bid-advisor.streamlit.app/) (Streamlit Community Cloud, no install needed).
 
@@ -45,7 +45,10 @@ Misère 250, open misère 500.
 | `five_hundred/misere_model.py` | Trains and tests the misère and open misère models |
 | `models/bid_model.joblib` | The trained trick-bid model (3 KB) |
 | `models/misere_model.joblib` | The two trained misère models (4 KB) |
-| `app.py` | The Streamlit page: pick 10 cards, see the odds |
+| `five_hundred/photo_reader.py` | Reads a hand from a photo with the card detector |
+| `models/card_detector.onnx` | The trained card-corner detector (11 MB) |
+| `vision/` | Makes the training pictures, trains the detector, scores it on photos (not used by the app) |
+| `app.py` | The Streamlit page: pick 10 cards or upload a photo, check them, see the odds |
 
 The key idea is in `game.py`. At any moment a `Hand` can tell you whose turn it is (`hand.current_player`) and every move they're allowed to make (`hand.legal_actions()`), and you play a move with `hand.apply(move)`. Illegal moves are refused. A player is anything with a `choose_action(hand, legal_actions)` method, so the random player and the future ML bid advisor plug in the same way.
 
@@ -139,6 +142,37 @@ So the rule-based bidder makes three times as many misères as a random one, and
 - The defenders are simple rule-based players. Open misère is only about 2 points harder for them than misère, where good human defenders would gain much more from seeing the cards. Treat open misère chances as optimistic.
 - It doesn't know the kitty: the 3 cards you pick up could add danger or remove it.
 - 500 points is a lot to lose: the app's expected score treats a 500-point loss as just −500, whatever the game score.
+
+## Step 5: reading your hand from a photo
+
+Instead of picking 10 cards, you can upload a photo (or use your phone's camera) and the app reads the cards.
+
+**How it works.** A *detector* (YOLO11n, a small model already trained on everyday photos) was fine-tuned to find the **corner index** of a card: the rank and suit printed in the corner. It learns all 52 cards and the joker, so a 2 or a black 4 is recognised and set aside rather than mistaken for a 500 card. Both corners of one card count as one card, and if more than 10 cards are found the 10 surest are kept (`five_hundred/photo_reader.py`).
+
+**Training pictures.** There's no free, labelled set of photos of 500 hands, so `vision/make_dataset.py` makes them: card faces (the public-domain Vector Playing Cards deck, plus faces drawn with different fonts) laid out as a fan or a row on random tables, then tilted, shadowed, blurred and saved as rough JPEGs like phone photos. Because the computer placed each card it knows where every corner is. 3,000 training and 400 check pictures, kept outside the repo (never in git). Training on a laptop CPU took about 9 hours for 30 passes.
+
+**The fix-up step.** One wrong card changes the advice, so the app never goes straight to the odds from a photo. It shows the photo with a box on each corner it read, fills in the card picker, and waits until you've compared them with your real cards, fixed any mistakes and pressed *These are my 10 cards*.
+
+**How good is it?** On new synthetic hands (each card with a corner showing):
+
+| Synthetic hands | All 10 right | Cards found | Cards read that were right |
+| --- | --: | --: | --: |
+| Model after 23 of 30 passes, 60 hands | 23% | 76.7% | 86.6% |
+
+So for now, expect to fix a card or two. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden. **These are computer-made pictures; real photos are the honest test** and haven't been scored yet.
+
+**Scoring it on real photos** (do this once you've taken 20–30 photos of real hands):
+
+```bash
+# put the photos in photos/ (gitignored), then:
+python vision/evaluate_photos.py --photos photos --template   # writes photos/hands.csv
+# type each photo's 10 cards into hands.csv, e.g. "AS KH 10D JK ...", then:
+python vision/evaluate_photos.py --photos photos              # reads every photo and scores it
+```
+
+Take them the way you'd really use the app: cards fanned in your hand or laid on the table, normal light. It prints the share of photos read exactly right and lists every mistake.
+
+**Retraining the detector** needs PyTorch, so it uses its own environment outside OneDrive (see `vision/requirements.txt`): `python vision/make_dataset.py --train 3000 --val 400`, then `python vision/train.py` (`--resume` to carry on after an interruption, `--export-only` to rewrite `models/card_detector.onnx`). The app itself only needs the small `onnxruntime` package.
 
 ## Run it
 

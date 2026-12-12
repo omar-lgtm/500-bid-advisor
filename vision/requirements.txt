@@ -1,0 +1,12 @@
+# Only for making training pictures and training the card detector (not needed by the app).
+# Install in a separate environment outside OneDrive, e.g. C:\Users\<you>\500-vision\.venv
+ultralytics==8.4.234
+torch==2.15.0
+torchvision==0.29.2
+opencv-python==5.1.0.95
+pymupdf==2.2
+onnx==1.23.2
+onnxslim==0.1.99
+onnxruntime==1.32.0
+numpy==2.5.5
+pillow==13.0.0
