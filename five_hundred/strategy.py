@@ -11,7 +11,9 @@ In plain words, it has three jobs:
 
 2. The kitty. After picking up the kitty the bidder throws away its 3 weakest
    cards: never trumps if it can help it, and preferably whole short side
-   suits, so it can trump them later.
+   suits, so it can trump them later. In misère it throws away its 3 most
+   dangerous cards instead (see misere_danger): the joker first, then high
+   cards with no smaller cards of their own suit to protect them.
 
 3. Card play.
    * The bidder draws trumps: while opponents may still hold trumps, it leads
@@ -20,8 +22,20 @@ In plain words, it has three jobs:
      your longest suit.
    * When following: if partner is already winning, play your cheapest card.
      Otherwise win as cheaply as you can, or throw your cheapest card.
-   * Misère: the bidder ducks under the winning card with its highest card
-     that still loses; the defenders try to leave the bidder winning.
+   * Misère (the bidder must lose every trick; its partner sits out):
+     - The bidder leads its safest card (fewest unseen cards that could go
+       under it). When following suit it ducks with its highest card that
+       still loses. When it can't follow, it throws its most dangerous card.
+     - The defenders lead suits the bidder is likely long in, with their
+       lowest card, so the bidder runs out of small cards and has to win.
+       They never lead a suit the bidder has shown it's out of. They keep
+       under the bidder's card when it's winning, and when they can't
+       follow they throw high cards, keeping low ones for later leads.
+     - Open misère: the same player, but from trick 2 the defenders can see
+       the bidder's cards. A defender on lead looks for a suit where it holds
+       a card lower than all of the bidder's cards in that suit: the bidder
+       then has to win the trick. Otherwise it leads the suit the bidder
+       holds most of.
 
 The player only looks at a PlayerView: its own cards plus everything that is
 public (bids, played cards, the exposed open-misère hand). It never sees
@@ -34,7 +48,7 @@ from dataclasses import dataclass, field
 from .bidding import (BID_SUITS, MISERE_BID, NO_TRUMPS, OPEN_MISERE_BID, PASS, TRICKS, Bid)
 from .cards import ACE, KING, QUEEN, SUITS, Card, make_deck, power, suit_of
 from .game import BIDDING, KITTY
-from .play import CardPlay, trick_winner
+from .play import CardPlay, led_suit, trick_winner
 from .scoring import team_of
 
 PARTNER_AND_KITTY_TRICKS = 2.5  # what a bidder expects partner + kitty to add, on average
@@ -184,8 +198,8 @@ def choose_bid(view: PlayerView, legal: list):
 def choose_discards(cards: list[Card], contract: Bid) -> list[Card]:
     """The 3 cards the bidder throws away from its 13."""
     cards = list(cards)
-    if contract.is_misere:  # get rid of the joker and the highest cards
-        return sorted(cards, key=lambda c: (c.is_joker, c.rank), reverse=True)[:3]
+    if contract.is_misere:
+        return choose_misere_discards(cards)
     trump = contract.trump
     discards = []
     for _ in range(3):
@@ -205,6 +219,42 @@ def choose_discards(cards: list[Card], contract: Bid) -> list[Card]:
         worst = min(cards, key=keep_value)
         cards.remove(worst)
         discards.append(worst)
+    return discards
+
+
+def misere_danger(card: Card, my_cards, unseen) -> int:
+    """How likely this card is to win a trick in misère: bigger is more dangerous.
+
+    It's the number of cards other players might hold that are lower in the same
+    suit (they could play under it), minus the number of my own lower cards in that
+    suit (I can duck with those first). The joker always wins, so it's the worst.
+    Example: a lone king is very dangerous; an ace with four small cards under it is not.
+    """
+    if card.is_joker:
+        return 100
+    below = lambda cards: sum(1 for c in cards if c.suit == card.suit and not c.is_joker and c.rank < card.rank)
+    return below(unseen) - below(my_cards)
+
+
+def choose_misere_discards(cards: list[Card]) -> list[Card]:
+    """Misère: throw away 3 cards, one at a time, each time the one that leaves the rest safest.
+
+    "Safest" means the smallest total danger of the cards kept. So a dangerous high
+    card goes, but a small card that protects a high one in its suit stays.
+    """
+    cards = list(cards)
+    unseen = [c for c in DECK if c not in cards]  # what's unseen doesn't change as I discard
+
+    def danger_left(card):
+        rest = [c for c in cards if c != card]
+        dangers = [misere_danger(c, rest, unseen) for c in rest]
+        return (sum(max(0, d) for d in dangers), sum(dangers), -card.rank)
+
+    discards = []
+    for _ in range(3):
+        best = min(cards, key=danger_left)
+        cards.remove(best)
+        discards.append(best)
     return discards
 
 
@@ -273,21 +323,96 @@ def _follow(view: PlayerView, legal):
     return _cheapest(winners or legal, trump)  # win as cheaply as possible, or throw the cheapest
 
 
+def _open_misere_lead(view: PlayerView, plain):
+    """A defender leading against a face-up hand: lead under all the bidder's cards in a suit.
+
+    If the bidder holds only higher cards in that suit, they must follow and win the trick
+    (partner stays under them). Pick the suit where the bidder's lowest card is highest.
+    Returns None if no suit works.
+    """
+    bidder_low = {}
+    for card in view.exposed:
+        if not card.is_joker:
+            bidder_low[card.suit] = min(card.rank, bidder_low.get(card.suit, 99))
+    traps = [p for p in plain if p.card.suit in bidder_low and p.card.rank < bidder_low[p.card.suit]]
+    if not traps:
+        return None
+    return min(traps, key=lambda p: (-bidder_low[p.card.suit], p.card.rank))
+
+
+def _bidder_voids(view: PlayerView) -> set:
+    """Suits the misère bidder has shown it's out of (it didn't follow when it could have had to)."""
+    voids = set()
+    tricks = [(players, plays) for _, players, plays, _ in view.tricks]
+    tricks.append((view.trick_players, view.trick_plays))
+    for players, plays in tricks:
+        if not plays:
+            continue
+        suit = led_suit(plays[0], None)
+        for player, play in zip(players[1:], plays[1:]):
+            if player == view.declarer and play.card.suit != suit:
+                voids.add(suit)
+    return voids
+
+
+def _defender_lead(view: PlayerView, plain):
+    """A defender's lead: make the bidder use up its small cards in its long suits."""
+    rank = lambda p: p.card.rank
+    if view.exposed:  # open misère: the bidder's cards are face up
+        trap = _open_misere_lead(view, plain)
+        if trap:
+            return trap
+        held = lambda s: sum(1 for c in view.exposed if c.suit == s and not c.is_joker)
+        suits = [p.card.suit for p in plain if held(p.card.suit)]
+        if suits:
+            longest = max(suits, key=held)
+            return min((p for p in plain if p.card.suit == longest), key=rank)
+        return min(plain, key=rank)
+    # Closed misère: guess where the bidder is long. For my lowest card in each suit,
+    # count the unseen cards above it (the bidder may have to play one) and below it
+    # (the bidder could duck with one). Skip suits the bidder has shown it's out of.
+    unseen, voids = view.unseen(), _bidder_voids(view)
+    best, best_score = None, None
+    for suit in {p.card.suit for p in plain} - voids:
+        lead = min((p for p in plain if p.card.suit == suit), key=rank)
+        above = sum(1 for u in unseen if u.suit == suit and u.rank > lead.card.rank)
+        below = sum(1 for u in unseen if u.suit == suit and u.rank < lead.card.rank)
+        score = (above - 2 * below, -lead.card.rank)
+        if best_score is None or score > best_score:
+            best, best_score = lead, score
+    return best or min(plain, key=rank)
+
+
 def _misere_play(view: PlayerView, legal):
     rank = lambda p: p.card.rank
     plain = [p for p in legal if not p.card.is_joker] or legal
-    if not view.trick_plays:
-        return min(plain, key=rank)  # everyone leads their lowest card
+    leading = not view.trick_plays
     if view.me == view.declarer:
+        if leading:  # only ever trick 1: lead the card fewest unseen cards can go under
+            unseen = view.unseen()
+            under = lambda p: sum(1 for u in unseen if u.suit == p.card.suit and u.rank < p.card.rank)
+            return min(plain, key=lambda p: (under(p), p.card.rank))
         losers = [p for p in legal if not _wins_now(view, p)]
-        return max(losers or legal, key=rank)  # duck with the highest card that still loses
-    # Defenders: if the bidder is winning, stay under it; otherwise play low.
+        if not losers:
+            return max(legal, key=rank)  # the bid is lost whatever happens
+        suit = led_suit(view.trick_plays[0], None)
+        if any(p.card.suit == suit for p in losers):
+            return max(losers, key=rank)  # duck with the highest card that still loses
+        unseen = view.unseen()  # can't follow: throw the most dangerous card
+        return max(losers, key=lambda p: (misere_danger(p.card, view.my_cards, unseen), p.card.rank))
+    if leading:
+        return _defender_lead(view, plain)
+    # Defenders: if the bidder is winning, stay under it with the highest card that does.
     winner = view.trick_players[trick_winner(view.trick_plays, None)]
     if winner == view.declarer:
         unders = [p for p in legal if not _wins_now(view, p)]
         if unders:
             return max(unders, key=rank)
-    return min(plain, key=rank)
+    suit = led_suit(view.trick_plays[0], None)
+    following = [p for p in plain if p.card.suit == suit]
+    if following:
+        return min(following, key=rank)  # keep the bar low for the bidder, who plays later
+    return max(plain, key=rank)  # can't follow: throw a high card, keep small ones to lead
 
 
 def choose_play(view: PlayerView, legal):

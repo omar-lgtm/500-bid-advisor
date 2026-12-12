@@ -1,8 +1,8 @@
 # 500 Bid Advisor
 
-A machine-learning helper for the card game 500 (the Australian / New Zealand version). Give it your 10 cards and it tells you the chance of making each bid, and which bid has the best expected score. It's built in three steps: the rules of the game (step 1), computer players that make practice data (step 2), and a model trained on that data, with a small web app (step 3).
+A machine-learning helper for the card game 500 (the Australian / New Zealand version). Give it your 10 cards and it tells you the chance of making each bid, including misère and open misère, and which bid has the best expected score. It's built in steps: the rules of the game (step 1), computer players that make practice data (step 2), a model trained on that data, with a small web app (step 3), and misère (step 4).
 
-**Headline result:** on 1,000 deals it never saw while learning, the model predicts whether a bid is made 82.2% of the time. The step 2 rule of thumb manages 80.6%. Following the model's advice scores +43.6 points per deal against +35.0 for the rule of thumb.
+**Headline result:** on 1,000 deals it never saw while learning, the model predicts whether a bid is made 82.2% of the time. The step 2 rule of thumb manages 80.6%. Following the model's advice scores +43.6 points per deal against +35.0 for the rule of thumb. Adding misère and open misère to the advice raises that to +54.2.
 
 ## The rules this code uses
 
@@ -40,7 +40,9 @@ Misère 250, open misère 500.
 | `five_hundred/practice_data.py` | Plays out thousands of deals and writes the practice data CSV for the bid model |
 | `five_hundred/features.py` | Turns a hand into numbers a model can read |
 | `five_hundred/bid_model.py` | Trains and tests the bid model, and turns its chances into advice |
-| `models/bid_model.joblib` | The trained model (3 KB) |
+| `five_hundred/misere_model.py` | Trains and tests the misère and open misère models |
+| `models/bid_model.joblib` | The trained trick-bid model (3 KB) |
+| `models/misere_model.joblib` | The two trained misère models (4 KB) |
 | `app.py` | The Streamlit page: pick 10 cards, see the odds |
 
 The key idea is in `game.py`. At any moment a `Hand` can tell you whose turn it is (`hand.current_player`) and every move they're allowed to make (`hand.legal_actions()`), and you play a move with `hand.apply(move)`. Illegal moves are refused. A player is anything with a `choose_action(hand, legal_actions)` method, so the random player and the future ML bid advisor plug in the same way.
@@ -94,7 +96,47 @@ The trees are kept only if they're clearly better, judged on part of the trainin
 **Limits:**
 - The practice hands were played by rule-based computer players, so the model learns how *they* play. Better players would make more bids.
 - It assumes you get the contract. It ignores what others bid, the game score and the defenders' points.
-- Misère isn't covered yet.
+
+## Step 4: misère and open misère
+
+In misère you bid to lose **every** trick (250 points). Your partner puts their cards down and sits out, there are no trumps, and play stops the moment you win a trick. Open misère is the same, for 500 points, but your cards go face up after the first trick so the defenders can aim at your weak spots.
+
+**How the computer plays it** (`strategy.py`):
+- *Bidder's discards:* every card gets a "danger" score: how many unseen cards could go under it in its suit, minus how many of your own smaller cards can go first. A lone king is very dangerous, and an ace with five small cards under it isn't. The joker always wins a trick, so it's the most dangerous card of all. The bidder throws away the 3 cards that leave the rest of the hand safest.
+- *Bidder's play:* lead the card fewest unseen cards can go under. When following, duck with the highest card that still loses. When out of a suit, throw the most dangerous card.
+- *Defenders:* lead suits the bidder is probably long in (lots of unseen cards above your lead, few below), with your lowest card, so the bidder runs out of small cards. Never lead a suit the bidder has shown it's out of. Stay under the bidder's card when it's winning, and when you can't follow, throw a high card and keep the small ones for later leads.
+- *Open misère:* once the bidder's hand is face up, a defender looks for a suit where it holds a card lower than *all* the bidder's cards in that suit. Leading it forces the bidder to win. Otherwise it leads the bidder's longest suit.
+
+| Share of misères made, same 1,000 deals | All rule-based | Bidder plays randomly | Defenders play randomly |
+| --- | --: | --: | --: |
+| Misère | 28.3% | 9.0% | 51.1% |
+| Open misère | 24.8% | 8.3% | 49.4% |
+
+So the rule-based bidder makes three times as many misères as a random one, and the rule-based defenders let half as many through as random ones.
+
+**Practice data.** Every practice deal is also played out as misère and as open misère, giving 27 rows a deal (the trick-bid rows are unchanged). Made means the bidder took no tricks: 27.5% of misères and 25.1% of open misères.
+
+**Hand to numbers.** Misère needs different features (`misere_features` in `features.py`), counted over the whole hand because there are no trumps. Examples: holding the joker (bad), low cards (7 or under), high cards (10 and up) in a suit with no low card to protect them, suits with no low card, the 4th-highest card (the top 3 can go in the kitty), voids, and the total danger left after the 3 discards.
+
+**Two models.** A separate logistic regression for each, because what makes a good open misère isn't quite what makes a good misère. They use the same 1,000 held-back deals as the trick model.
+
+| On the 1,000 held-back deals | Made | Log loss (guessing the average) | AUC | Bids it on | Made when it bids |
+| --- | --: | --: | --: | --: | --: |
+| Misère | 27.8% | 0.509 (0.591) | 0.75 | 13.7% of deals | 62% |
+| Open misère | 26.0% | 0.485 (0.573) | 0.76 | 9.8% of deals | 65% |
+
+*Guessing the average* means giving every hand the same 27% chance; the model's lower log loss shows it has learned which hands are good misère hands. *AUC* (0.5 is a coin toss, 1.0 is perfect) is the chance that a random misère that was made gets a higher score than a random one that failed. The step 2 rule of thumb (nothing above 10 and a low card in every suit) almost never says yes: 1 deal in 1,000.
+
+**What matters most:** by far the danger left after discards (−0.74 per standard deviation for misère), then high cards with no low card under them (−0.19), the 4th-highest card (−0.16) and the joker (−0.09). Low cards (+0.12) and voids (+0.12) help. A few weights look odd on their own (more cards above 9 is very slightly *positive*) only because the danger input already counts those cards.
+
+**Calibration.** On 3,000 fresh deals the average predicted chance matched how often misère was really made (27.8% vs 27.7%; open 25.2% vs 24.9%), and each range from 0% to 60% was within a few points. For the best misère hands the model is cautious: when it says over 60% (65% on average), they were made 68–75% of the time.
+
+**The advice.** Misère and open misère join the 25 trick bids. The app works out every bid's expected score and suggests the best, or a pass. Seeing your cards can only help the defenders, so open misère is never given a better chance than misère. The two models are trained separately and can disagree by a few points on the best hands. On the held-back deals, following the full advice scores **+54.2 points per deal**, against +43.6 with trick bids only.
+
+**Limits:**
+- The defenders are simple rule-based players. Open misère is only about 2 points harder for them than misère, where good human defenders would gain much more from seeing the cards. Treat open misère chances as optimistic.
+- It doesn't know the kitty: the 3 cards you pick up could add danger or remove it.
+- 500 points is a lot to lose: the app's expected score treats a 500-point loss as just −500, whatever the game score.
 
 ## Run it
 
@@ -107,9 +149,10 @@ pip install -r requirements.txt
 python -m pytest                      # all the tests
 streamlit run app.py                  # the bid advisor page, at http://localhost:8501
 python -m five_hundred.simulate       # print a summary of random hands and games
-python -m five_hundred.evaluate       # rule-based players against random ones
-python -m five_hundred.practice_data  # write data/practice_hands.csv (5,000 deals, about 30 seconds)
-python -m five_hundred.bid_model      # retrain the model from that file and print the test report
+python -m five_hundred.evaluate       # rule-based players against random ones, including misère
+python -m five_hundred.practice_data  # write data/practice_hands.csv (5,000 deals, about 2 minutes)
+python -m five_hundred.bid_model      # retrain the trick-bid model from that file and print the test report
+python -m five_hundred.misere_model   # retrain the misère models and print their test report
 ```
 
 On Windows without activating, put `.venv\Scripts\` in front instead: `.venv\Scripts\python -m pytest`.

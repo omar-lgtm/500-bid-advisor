@@ -19,12 +19,20 @@ def test_strong_hand_gets_a_hearts_bid():
     at.run(timeout=30)
     assert not at.exception
     assert "Suggested bid" in at.success[0].value and "♥" in at.success[0].value
-    assert len(at.dataframe) == 2
+    assert len(at.dataframe) == 3  # trick bids, misère chances, best bids
 
 
-def test_weak_hand_is_told_to_pass():
+def test_all_low_hand_gets_a_misere_bid():
     at = AppTest.from_file(APP)
     at.session_state["hand"] = "5S 6S 7C 8C 5D 6D 9D 4H 6H 7H".split()
+    at.run(timeout=30)
+    assert not at.exception
+    assert "Suggested bid" in at.success[0].value and "Misère" in at.success[0].value
+
+
+def test_middling_hand_is_told_to_pass():
+    at = AppTest.from_file(APP)
+    at.session_state["hand"] = "KS 10S 8C QC 9D 10D 6H 9H QD 7S".split()
     at.run(timeout=30)
     assert not at.exception
     assert "pass" in at.warning[0].value

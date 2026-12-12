@@ -1,7 +1,7 @@
 """Step 3: turning a hand into numbers."""
 
 from five_hundred.cards import parse_cards
-from five_hundred.features import FEATURE_NAMES, hand_features
+from five_hundred.features import FEATURE_NAMES, MISERE_FEATURE_NAMES, hand_features, misere_features
 
 HAND = parse_cards("JK JH JD AH 9H AS KS 5C 6C 7C")
 
@@ -49,3 +49,28 @@ def test_features_are_the_same_for_matching_hands_in_different_suits():
     a, b = hand_features(hearts, "H"), hand_features(spades, "S")
     a.pop("red_trumps"), b.pop("red_trumps")
     assert a == b
+
+
+# ---- misère ---------------------------------------------------------------------------
+
+LOW = parse_cards("5S 6S 7C 8C 5D 6D 9D 4H 6H 7H")
+BAD = parse_cards("JK AS KS QC 9C 10D 5D AH 8H 6H")
+
+
+def test_every_misere_feature_is_there():
+    assert list(misere_features(LOW)) == MISERE_FEATURE_NAMES
+
+
+def test_low_hand_misere_features():
+    f = misere_features(LOW)
+    assert (f["joker"], f["cards_above_9"], f["unprotected_high_cards"], f["suits_without_low_card"]) == (0, 0, 0, 0)
+    assert f["low_cards"] == 8 and f["highest_lowest_card"] == 7 and f["fourth_highest"] == 7
+
+
+def test_bad_hand_misere_features():
+    f = misere_features(BAD)
+    assert f["joker"] == 1 and f["aces"] == 2 and f["kings"] == 1
+    # Spades (A K) and clubs (Q 9) have no card of 7 or lower: AS, KS, QC are unprotected.
+    assert f["suits_without_low_card"] == 2 and f["unprotected_high_cards"] == 3
+    assert f["highest_lowest_card"] == 13 and f["fourth_highest"] == 13  # JK AS AH KS
+    assert f["danger_after_discards"] > misere_features(LOW)["danger_after_discards"]

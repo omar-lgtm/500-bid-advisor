@@ -2,13 +2,13 @@
 
 import random
 
-from five_hundred.bidding import MISERE_BID, PASS, Auction, parse_bid
+from five_hundred.bidding import MISERE_BID, OPEN_MISERE_BID, PASS, Auction, parse_bid
 from five_hundred.cards import JOKER, deal, parse_card, parse_cards
 from five_hundred.game import KITTY, PLAY, Game, Hand
 from five_hundred.play import CardPlay, legal_plays
 from five_hundred.simulate import check_hand
 from five_hundred.strategy import (PlayerView, RuleBasedPlayer, choose_bid, choose_discards,
-                                   choose_play, estimate_tricks, misere_strength)
+                                   choose_play, estimate_tricks, misere_danger, misere_strength)
 
 
 def bidding_view(cards, me=0, auction_calls=()):
@@ -115,6 +115,22 @@ def test_misere_discards_the_highest_cards():
     assert set(choose_discards(cards, MISERE_BID)) == {JOKER, parse_card("AS"), parse_card("KC")}
 
 
+def test_misere_discards_a_lone_king_first_and_keeps_small_cards_that_protect():
+    # The ace of spades has five small spades under it; the king of clubs has nothing.
+    cards = parse_cards("AS 5S 6S 7S 8S 9S KC 4H 5H 6H 4D 5D 6D")
+    discards = choose_discards(cards, MISERE_BID)
+    assert discards[0] == parse_card("KC")
+    assert not set(discards) & set(parse_cards("5S 6S 7S 8S 9S"))  # they keep the ace safe
+
+
+def test_misere_danger():
+    mine = parse_cards("AS 5S 6S 7S 8S QD")
+    unseen = [c for c in parse_cards("9S 10S JS QS KS 5D 6D 7D 8D 9D 10D JD")]
+    assert misere_danger(parse_card("AS"), mine, unseen) == 5 - 4   # 5 unseen spades under it, 4 of mine
+    assert misere_danger(parse_card("QD"), mine, unseen) == 7       # 7 unseen diamonds under it, none mine
+    assert misere_danger(JOKER, mine, unseen) == 100
+
+
 # ---- card play --------------------------------------------------------------------
 
 def test_bidder_draws_trumps_with_a_top_trump():
@@ -179,6 +195,41 @@ def test_misere_bidder_leads_lowest_card():
 def test_misere_defender_stays_under_the_bidders_winning_card():
     view, legal = play_view(3, "QC 8C 6C", MISERE_BID, declarer=1, trick=[(1, "9C")])
     assert chosen_card(view, legal) == "8C"
+
+
+def test_misere_bidder_throws_its_most_dangerous_card_when_void():
+    # No clubs: the queen of diamonds (nothing under it) is worse than the ace of spades (four under it).
+    view, legal = play_view(0, "AS 5S 6S 7S 8S QD 4D", MISERE_BID, declarer=0, trick=[(3, "5C")])
+    assert chosen_card(view, legal) == "QD"
+
+
+def test_misere_defender_never_leads_a_suit_the_bidder_is_out_of():
+    # Trick 1: player 1 led 6C, I (3) played 8C, the bidder (0) threw 9H: the bidder has no clubs.
+    done = (1, (1, 3, 0), tuple(CardPlay(parse_card(c)) for c in ("6C", "8C", "9H")), 3)
+    view, legal = play_view(3, "5C QC 6S 7S", MISERE_BID, declarer=0, tricks=[done])
+    assert chosen_card(view, legal) == "6S"
+    # Without that trick, 5C (nothing unseen under it) would be the better lead.
+    view, legal = play_view(3, "5C QC 6S 7S", MISERE_BID, declarer=0)
+    assert chosen_card(view, legal) == "5C"
+
+
+def test_open_misere_defender_leads_under_all_the_bidders_cards():
+    view, legal = play_view(1, "6C QC 7S 4D", OPEN_MISERE_BID, declarer=0)
+    view.exposed = parse_cards("8C 9C 5S 6S")
+    assert chosen_card(view, legal) == "6C"  # the bidder must win it with 8C or 9C
+
+
+def test_open_misere_defender_without_a_trap_leads_the_bidders_longest_suit():
+    # No card of mine is under all the bidder's cards in a suit; spades is its longest suit.
+    view, legal = play_view(1, "10C QC 9S 9H", OPEN_MISERE_BID, declarer=0)
+    view.exposed = parse_cards("8C 9C 5S 6S 8S 4H")
+    assert chosen_card(view, legal) == "9S"
+
+
+def test_misere_defender_who_cannot_follow_throws_a_high_card():
+    # Player 1 led 7C and is winning; I can't follow, so I keep my small cards for later leads.
+    view, legal = play_view(3, "AS 5S KD 4D", MISERE_BID, declarer=0, trick=[(1, "7C")])
+    assert chosen_card(view, legal) == "AS"
 
 
 # ---- fair play and whole hands ------------------------------------------------------

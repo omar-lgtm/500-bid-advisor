@@ -39,7 +39,7 @@ from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from .bidding import BID_SUITS, trick_bid
+from .bidding import BID_SUITS, parse_bid, trick_bid
 from .cards import parse_cards
 from .features import FEATURE_NAMES, hand_features
 from .practice_data import DEFAULT_PATH as DATA_PATH
@@ -57,7 +57,12 @@ SUIT_LABELS = {"S": "Spades", "C": "Clubs", "D": "Diamonds", "H": "Hearts", "NT"
 # ---- data ---------------------------------------------------------------------------
 
 def add_features(rows: pd.DataFrame) -> pd.DataFrame:
-    """Add a column for every feature. Each hand+suit is worked out once, then shared by its 5 rows."""
+    """Keep the trick-bid rows and add a column for every feature.
+
+    Misère rows are left out here: misere_model.py has its own features and models.
+    Each hand+suit is worked out once, then shared by its 5 rows.
+    """
+    rows = rows[rows["strain"].isin(BID_SUITS)].astype({"rule_estimate": float, "tricks_bid": int})
     pairs = rows[["hand", "strain"]].drop_duplicates()
     feats = pd.DataFrame([hand_features(parse_cards(h), s) for h, s in zip(pairs["hand"], pairs["strain"])],
                          index=pairs.index)
@@ -197,10 +202,14 @@ def train_and_report(data: pd.DataFrame, seed: int = 0):
 # ---- advice -------------------------------------------------------------------------
 
 class BidAdvisor:
-    """Chances of making each bid with a hand, and the bid with the best expected score."""
+    """Chances of making each bid with a hand, and the bid with the best expected score.
 
-    def __init__(self, model, name: str = "model"):
-        self.model, self.name = model, name
+    model: the trick-bid model. misere_models: {"MIS": model, "OMIS": model} from
+    misere_model.py, or None to leave misère out.
+    """
+
+    def __init__(self, model, name: str = "model", misere_models: dict | None = None):
+        self.model, self.name, self.misere_models = model, name, misere_models
 
     def chances(self, cards) -> dict[tuple[str, int], float]:
         """{(strain, tricks): chance of making it} for all 25 trick bids."""
@@ -212,26 +221,43 @@ class BidAdvisor:
         chance = predict(self.model, frame)
         return {(r["strain"], r["tricks_bid"]): float(p) for r, p in zip(rows, chance)}
 
+    def misere_chances(self, cards) -> dict[str, float]:
+        """{"MISERE": chance, "OPEN MISERE": chance} of taking no tricks ({} without misère models)."""
+        if not self.misere_models:
+            return {}
+        from .misere_model import misere_chances  # imported here: misere_model imports this file
+        found = misere_chances(self.misere_models, cards)
+        return {"MISERE": found["MIS"], "OPEN MISERE": found["OMIS"]}
+
     def advise(self, cards) -> list[dict]:
-        """Every bid with its chance and expected score, best first."""
+        """Every bid (25 trick bids, plus both misères) with its chance and expected score, best first."""
         options = []
         for (strain, level), p in self.chances(cards).items():
             value = trick_bid(level, strain).value
             options.append({"bid": f"{level}{strain}", "strain": strain, "tricks": level,
                             "chance": p, "points": value, "expected": value * (2 * p - 1)})
+        for bid, p in self.misere_chances(cards).items():
+            value = parse_bid(bid).value
+            options.append({"bid": bid, "strain": None, "tricks": 0,
+                            "chance": p, "points": value, "expected": value * (2 * p - 1)})
         return sorted(options, key=lambda o: o["expected"], reverse=True)
 
     def save(self, path=MODEL_PATH) -> None:
+        """Saves the trick model only; misere_model.save_models saves the misère ones."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         joblib.dump({"model": self.model, "name": self.name, "columns": COLUMNS}, path)
 
     @classmethod
-    def load(cls, path=MODEL_PATH) -> "BidAdvisor":
+    def load(cls, path=MODEL_PATH, misere_path=None) -> "BidAdvisor":
+        """Load the trick model, and the misère models if they've been trained."""
+        from .misere_model import MISERE_MODEL_PATH, load_models
         saved = joblib.load(path)
         if saved["columns"] != COLUMNS:
             raise ValueError("the saved model was trained on different features: retrain it")
-        return cls(saved["model"], saved["name"])
+        misere_path = Path(misere_path or MISERE_MODEL_PATH)
+        misere = load_models(misere_path) if misere_path.exists() else None
+        return cls(saved["model"], saved["name"], misere)
 
 
 def main() -> None:

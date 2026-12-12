@@ -10,7 +10,8 @@ from five_hundred.cards import parse_cards
 from five_hundred.practice_data import generate
 
 STRONG_HEARTS = parse_cards("JK JH JD AH KH QH 10H AS AC 5D")
-WEAK = parse_cards("5S 6S 7C 8C 5D 6D 9D 4H 6H 7H")
+WEAK = parse_cards("5S 6S 7C 8C 5D 6D 9D 4H 6H 7H")      # no tricks, but a fine misère
+MIDDLING = parse_cards("KS 10S 8C QC 9D 10D 6H 9H QD 7S")  # too weak for tricks, too high for misère
 
 
 @pytest.fixture(scope="module")
@@ -83,10 +84,22 @@ def test_saved_model_loads_and_gives_sensible_advice():
     assert best["strain"] == "H" and best["expected"] > 0
 
 
-def test_weak_hand_is_advised_to_pass():
+def test_all_low_hand_is_advised_to_bid_misere():
     options = BidAdvisor.load(MODEL_PATH).advise(WEAK)
+    assert len(options) == 27  # 25 trick bids + misère + open misère
+    assert options[0]["bid"] in ("MISERE", "OPEN MISERE") and options[0]["expected"] > 0
+    assert all(o["chance"] < 0.5 for o in options if o["strain"] is not None)  # no trick bid is likely
+
+
+def test_middling_hand_is_advised_to_pass():
+    options = BidAdvisor.load(MODEL_PATH).advise(MIDDLING)
     assert options[0]["expected"] < 0
-    assert all(o["chance"] < 0.5 for o in options)
+
+
+def test_advisor_without_misere_models_gives_25_bids(trained):
+    name, model, _ = trained
+    advisor = BidAdvisor(model, name)
+    assert advisor.misere_chances(WEAK) == {} and len(advisor.advise(WEAK)) == 25
 
 
 def test_save_and_load_round_trip(trained, tmp_path):
