@@ -2,7 +2,7 @@
 
 A machine-learning helper for the card game 500 (the Australian / New Zealand version). Give it your 10 cards and it tells you the chance of making each bid, including misère and open misère, and which bid has the best expected score. It's built in steps: the rules of the game (step 1), computer players that make practice data (step 2), a model trained on that data, with a small web app (step 3), and misère (step 4).
 
-**Try it online:** _link coming soon_ (Streamlit Community Cloud, no install needed).
+**Try it online:** [500-bid-advisor.streamlit.app](https://500-bid-advisor.streamlit.app/) (Streamlit Community Cloud, no install needed).
 
 **Headline result:** on 1,000 deals it never saw while learning, the model predicts whether a bid is made 82.2% of the time. The step 2 rule of thumb manages 80.6%. Following the model's advice scores +43.6 points per deal against +35.0 for the rule of thumb. Adding misère and open misère to the advice raises that to +54.2.
 
