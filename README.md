@@ -149,7 +149,7 @@ Instead of picking 10 cards, you can upload a photo (or use your phone's camera)
 
 **How it works.** A *detector* (YOLO11n, a small model already trained on everyday photos) was fine-tuned to find the **corner index** of a card: the rank and suit printed in the corner. It learns all 52 cards and the joker, so a 2 or a black 4 is recognised and set aside rather than mistaken for a 500 card. Both corners of one card count as one card, and if more than 10 cards are found the 10 surest are kept (`five_hundred/photo_reader.py`).
 
-**Training pictures.** There's no free, labelled set of photos of 500 hands, so `vision/make_dataset.py` makes them: card faces (the public-domain Vector Playing Cards deck, plus faces drawn with different fonts) laid out as a fan or a row on random tables, then tilted, shadowed, blurred and saved as rough JPEGs like phone photos. Because the computer placed each card it knows where every corner is. 3,000 training and 400 check pictures, kept outside the repo (never in git). Training on a laptop CPU took about 9 hours for 30 passes.
+**Training pictures.** There's no free, labelled set of photos of 500 hands, so `vision/make_dataset.py` makes them: card faces (the public-domain Vector Playing Cards deck, plus faces drawn with different fonts) laid out as a fan or a row on random tables, then tilted, shadowed, blurred and saved as rough JPEGs like phone photos. Because the computer placed each card it knows where every corner is. 3,000 training and 400 check pictures, kept outside the repo (never in git). Training on a laptop CPU took about 12 hours for 30 passes.
 
 **The fix-up step.** One wrong card changes the advice, so the app never goes straight to the odds from a photo. It shows the photo with a box on each corner it read, fills in the card picker, and waits until you've compared them with your real cards, fixed any mistakes and pressed *These are my 10 cards*.
 
@@ -157,9 +157,9 @@ Instead of picking 10 cards, you can upload a photo (or use your phone's camera)
 
 | Synthetic hands | All 10 right | Cards found | Cards read that were right |
 | --- | --: | --: | --: |
-| Model after 23 of 30 passes, 60 hands | 23% | 76.7% | 86.6% |
+| Final model (30 passes), 300 hands | 37% | 81.3% | 90.0% |
 
-So for now, expect to fix a card or two. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden. **These are computer-made pictures; real photos are the honest test** and haven't been scored yet.
+That's about 2.8 mistakes per hand on average (a card missed or a card misread each count as one), so expect to fix a few cards. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden. **These are computer-made pictures; real photos are the honest test** and haven't been scored yet.
 
 **Scoring it on real photos** (do this once you've taken 20–30 photos of real hands):
 
@@ -192,3 +192,7 @@ python -m five_hundred.misere_model   # retrain the misère models and print the
 ```
 
 On Windows without activating, put `.venv\Scripts\` in front instead: `.venv\Scripts\python -m pytest`.
+
+## Licence
+
+AGPL-3.0 (see `LICENSE`). The card detector is fine-tuned from Ultralytics YOLO11n, which is AGPL-3.0, so the project uses the same licence.
