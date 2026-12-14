@@ -70,15 +70,20 @@ if reader is not None:
                 st.session_state.hand = sorted(reading.cards, key=DECK.index)
                 st.session_state.check_photo = True  # the fix-up step: no odds until the cards are checked
             reading = st.session_state.reading
-            st.image(draw_reading(image, reading), caption="Green boxes: corners used for your hand",
+            st.image(draw_reading(image, reading),
+                     caption="Green: corners read for your hand. Orange: best guesses to make 10 cards.",
                      width="stretch")
             found = len(reading.cards)
             note = (f"Read {found} cards." if found == 10 else
                     f"Read only {found} card{'s' if found != 1 else ''}: add the missing ones below.")
+            if reading.guessed:
+                note += (f" {', '.join(reading.guessed)} {'is a guess' if len(reading.guessed) == 1 else 'are guesses'}"
+                         " to make 10 different cards: check them first.")
             if reading.not_in_deck:
                 note += f" Ignored {', '.join(reading.not_in_deck)}: not in the 500 deck."
             if reading.extra:
-                note += f" Also saw {', '.join(reading.extra)} (less sure): swap them in below if needed."
+                note += (f" Also saw {', '.join(reading.extra)} (less sure, or away from your hand):"
+                         " swap them in below if needed.")
             st.info(note)
 
 st.multiselect("Your 10 cards", DECK, key="hand", max_selections=10,
