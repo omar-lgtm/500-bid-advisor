@@ -153,15 +153,18 @@ Instead of picking 10 cards, you can upload a photo (or use your phone's camera)
 
 **The fix-up step.** One wrong card changes the advice, so the app never goes straight to the odds from a photo. It shows the photo with a box on each corner it read, fills in the card picker, and waits until you've compared them with your real cards, fixed any mistakes and pressed *These are my 10 cards*.
 
-**How good is it?** On new synthetic hands (each card with a corner showing):
+**How good is it?** Scored on computer-made hands and on 31 real phone photos (each card with a corner showing):
 
-| Synthetic hands | All 10 right | Cards found | Cards read that were right |
-| --- | --: | --: | --: |
-| Final model (30 passes), 300 hands | 37% | 81.3% | 90.0% |
+| Hands | All 10 right | Cards found | Cards read that were right | Mistakes per hand |
+| --- | --: | --: | --: | --: |
+| Synthetic, 300 hands | 37% | 81.3% | 90.0% | 2.8 |
+| **Real photos, 31 hands** | **16%** (5 of 31) | **78.1%** | **85.8%** | **3.5** |
 
-That's about 2.8 mistakes per hand on average (a card missed or a card misread each count as one), so expect to fix a few cards. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden. **These are computer-made pictures; real photos are the honest test** and haven't been scored yet.
+That's about 2.8 mistakes per hand on average (a card missed or a card misread each count as one), so expect to fix a few cards. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden.
 
-**Scoring it on real photos** (do this once you've taken 20–30 photos of real hands):
+**Real photos.** 31 hands, fanned in one hand over a table, taken on an iPhone in ordinary indoor light (some quite dim). It got the whole hand right in 5 of 31, about half as often as on synthetic hands, with about 3.5 cards to fix per photo. The cards found and read right fell only a few points, but the misses aren't spread evenly: it missed 60% of the queens and 46% of the kings, against under 20% for most number cards. None of the 4s, 10s or jokers were missed. Picture-card corners on this deck look different from the ones it was trained on, and a missed queen is often read as a 10 of the same suit (Q♦ as 10♦, Q♣ as 10♣). Cards lying on the table behind the hand can also get read. So for now, expect to fix about three cards a photo in the fix-up step. Checking the kings and queens first catches most of the mistakes. The obvious next step is training on photos of real decks, picture cards especially.
+
+**Scoring it on real photos** (to re-score after retraining, or with another deck):
 
 ```bash
 # put the photos in photos/ (gitignored), then:
