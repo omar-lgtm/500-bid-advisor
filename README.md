@@ -153,22 +153,35 @@ Instead of picking 10 cards, you can upload a photo (or use your phone's camera)
 - **One deck.** Both corners of one card count as one card, because a 500 deck has only one of each. But two corners *side by side* with the same name must be two different cards, so the weaker one was misread.
 - **The 10-card rule.** A hand is exactly 10 different cards from the 43-card deck. If fewer than 10 are read surely, the gaps are filled with the detector's next-best guesses for the boxes it was unsure about: never a card already in the hand, never a card outside the 500 deck (so a box that looks most like a 2 can still give its next guess). If the 10♦ is already read and another box is torn between 10♦ and Q♦, it's the Q♦. Guessed cards show in orange on the photo and the app asks you to check them first.
 
-**Training pictures.** There's no free, labelled set of photos of 500 hands, so `vision/make_dataset.py` makes them: card faces (the public-domain Vector Playing Cards deck, plus faces drawn with different fonts) laid out as a fan or a row on random tables, then tilted, shadowed, blurred and saved as rough JPEGs like phone photos. Because the computer placed each card it knows where every corner is. 3,000 training and 400 check pictures, kept outside the repo (never in git). Training on a laptop CPU took about 12 hours for 30 passes.
+**Training pictures.** There's no free, labelled set of photos of 500 hands, so `vision/make_dataset.py` makes them: card faces (the public-domain Vector Playing Cards deck, plus faces drawn with different fonts) laid out as a fan or a row on random tables, then tilted, shadowed, blurred and saved as rough JPEGs like phone photos. Because the computer placed each card it knows where every corner is. 3,000 training and 400 check pictures, kept outside the repo (never in git). Training on a laptop CPU took about 12 hours for 30 passes. The second training (with the real deck) started from the first detector and took about 15 hours for 30 passes, including about 1.5 hours the laptop spent asleep.
 
 **The fix-up step.** One wrong card changes the advice, so the app never goes straight to the odds from a photo. It shows the photo with a box on each corner it read, fills in the card picker, and waits until you've compared them with your real cards, fixed any mistakes and pressed *These are my 10 cards*.
 
-**How good is it?** Scored on computer-made hands and on 31 real phone photos (each card with a corner showing):
+**How good is it?** Scored on computer-made hands and on 31 real phone photos (each card with a corner showing). The detector has been trained twice: first only on computer-made card faces, then again with Omar's own deck added (see *Training on your own deck* below):
 
 | Hands | All 10 right | Cards found | Cards read that were right | Mistakes per hand |
 | --- | --: | --: | --: | --: |
-| Synthetic, 300 hands | 40% | 84.6% | 85.9% | 2.9 |
-| **Real photos, 31 hands** | **19%** (6 of 31) | **83.9%** | **83.9%** | **3.2** |
-| *Before the hand and 10-card rules:* synthetic | 37% | 81.3% | 90.0% | 2.8 |
-| *Before the hand and 10-card rules:* real photos | 16% (5 of 31) | 78.1% | 85.8% | 3.5 |
+| **Real photos, 31 hands: trained with own deck** | **74%** (23 of 31) | **96.8%** | **97.4%** | **0.6** |
+| Synthetic, 300 hands: trained with own deck | 54% | 89.6% | 91.0% | 1.9 |
+| Real photos: first detector + hand and 10-card rules | 19% (6 of 31) | 83.9% | 83.9% | 3.2 |
+| Synthetic: first detector + hand and 10-card rules | 40% | 84.6% | 85.9% | 2.9 |
+| Real photos: first detector alone | 16% (5 of 31) | 78.1% | 85.8% | 3.5 |
+| Synthetic: first detector alone | 37% | 81.3% | 90.0% | 2.8 |
 
-A card missed or a card misread each count as one mistake, so expect to fix a few cards. The rules made it find more of the cards and get more whole hands right, with no retraining. The price is that some gaps are now filled with wrong guesses where there used to be an empty slot: half the 37 guesses on the real photos were right. That's why *cards read that were right* went down and synthetic mistakes went up slightly. A wrong guess takes the same one fix as an empty slot, and it's marked orange so you know where to look. Its usual mistakes are suits of the same shape and colour family (K♣ read as K♠, 10♦ as 10♥) and cards whose corner is mostly hidden.
+A card missed or a card misread each count as one mistake.
 
-**Real photos.** 31 hands, fanned in one hand over a table, taken on an iPhone in ordinary indoor light (some quite dim). It now gets the whole hand right in 6 of 31, about half as often as on synthetic hands, with about 3 cards to fix per photo. The rules were worked out on hands 1–15 only. On hands 16–31, kept back as a check, cards found rose from 74% to 82% and mistakes fell from 3.9 to 3.6 a photo, but whole hands right stayed at 1 of 16. So the gain is real but small. The misses aren't spread evenly: it still misses 53% of the queens and 39% of the kings (60% and 46% before the rules), against under 10% for most number cards. None of the 4s, 10s or jokers were missed. Picture-card corners on this deck look different from the ones it was trained on, and a missed queen is often read as a 10 of the same suit (Q♦ as 10♦, Q♣ as 10♣). Cards lying on the table behind the hand used to get read too: in hand 1, both wrong cards were a K♦ on the table. The hand rule now leaves those out. So for now, expect to fix about three cards a photo in the fix-up step. Checking the kings and queens first catches most of the mistakes. The obvious next step is training on photos of real decks, picture cards especially.
+- **The hand and 10-card rules** (no retraining) found more of the cards, but some gaps were filled with wrong guesses where there used to be an empty slot: about half the guesses were right. A wrong guess takes the same one fix as an empty slot, and it's marked orange so you know where to look.
+- **Retraining with the real deck** did most of the work. With these cards in the practice pictures, the detector reads whole hands right three times out of four, with less than one card to fix per photo on average. It got better on the synthetic hands too (37–40% to 54%), so it didn't just learn one deck.
+
+**Real photos.** 31 hands, fanned in one hand over a table, taken on an iPhone in ordinary indoor light (some quite dim). The 31 photos were never used for training; the deck's cards were photographed separately, one at a time, lying flat.
+
+- **Before retraining,** the first detector had only seen computer-made faces and missed 16 of the 30 queens and 11 of the 28 kings. A missed queen was often read as a 10 of the same suit (Q♦ as 10♦). The picture-card corners on this deck look different from the ones it was trained on.
+- **After retraining,** it misses 1 queen and 3 kings. The 18 cards still wrong are spread over 8 photos, mostly a card read as a neighbour of the same shape (K♥ as A♥, J♣ as J♠ or 7♣, 5♦ as 8♦).
+- **Fair test:** the 10-card rules were set using hands 1–15, and the retrained detector is about as good on hands 16–31 (11 of 16 right) as on 1–15 (12 of 15).
+- **Limit:** it's now tuned to this deck. Another deck with different picture cards would probably score lower until its cards are photographed and added the same way.
+- **Table cards:** cards lying on the table behind the hand used to get read too: in hand 1, both wrong cards were a K♦ on the table. The hand rule now leaves those out.
+
+The fix-up step is still there, because a quarter of hands still need a card or two fixed.
 
 **Scoring it on real photos** (to re-score after retraining, or with another deck):
 
@@ -182,6 +195,16 @@ python vision/evaluate_photos.py --photos photos              # reads every phot
 Take them the way you'd really use the app: cards fanned in your hand or laid on the table, normal light. It prints the share of photos read exactly right and lists every mistake.
 
 **Retraining the detector** needs PyTorch, so it uses its own environment outside OneDrive (see `vision/requirements.txt`): `python vision/make_dataset.py --train 3000 --val 400`, then `python vision/train.py` (`--resume` to carry on after an interruption, `--export-only` to rewrite `models/card_detector.onnx`). The app itself only needs the small `onnxruntime` package.
+
+**Training on your own deck.** The first detector had never seen a real card. To teach it the deck you actually play with, photograph each of its 43 cards lying flat, one card a photo, and list them in `deck_photos/cards.csv` (file name and card, e.g. `IMG_4616.JPG,5C`). `deck_photos/` is gitignored like `photos/`. Then, in the training environment:
+
+```bash
+python vision/crop_deck.py --photos deck_photos --sheet check.jpg   # cut out each card, find its corners
+python vision/make_dataset.py --train 3000 --val 400 --own-deck      # 40% of pictures use your cards
+python vision/train.py --weights <first detector's best.pt>         # start from the first detector
+```
+
+`crop_deck.py` finds the card in each photo: of the bright, colourless, smooth shapes, the one most like a card-shaped rectangle. Glare on a shiny table is bright too, but speckled, so it's left out. The script straightens the card and finds both corner indexes. A deck prints every index the same size, so a box that comes out a very different size is retried, or replaced by the mirror of the card's other corner. The `--sheet` picture shows every card with its boxes: check it before training. The real-photo test (the 31 hands) is never used for training.
 
 ## Run it
 

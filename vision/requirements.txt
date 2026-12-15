@@ -10,3 +10,4 @@ onnxslim==0.1.99
 onnxruntime==1.32.0
 numpy==2.5.5
 pillow==13.0.0
+pytest==9.2.0

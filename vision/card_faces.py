@@ -6,9 +6,10 @@ top-left, and the same one turned upside down in the bottom-right. This file
 makes card faces and says exactly where those two corners are, so every
 training picture comes with its labels for free.
 
-Two kinds of faces, so the detector doesn't just learn one deck's look:
-* the public-domain "Vector Playing Cards" deck (52 cards and a joker), and
-* faces drawn here with Windows fonts: different fonts, sizes and corner layouts.
+Three kinds of faces, so the detector doesn't just learn one deck's look:
+* the public-domain "Vector Playing Cards" deck (52 cards and a joker),
+* faces drawn here with Windows fonts: different fonts, sizes and corner layouts, and
+* if you've photographed your own deck (vision/crop_deck.py), your real cards.
 
 Classes: all 52 cards plus the joker (53), named like the rest of the project
 ("AS", "10H", "JK"). Cards that aren't in the 500 deck (2s, 3s, black 4s)
@@ -16,6 +17,7 @@ are learned too, so they're recognised and then thrown away, rather than
 being mistaken for a card that looks similar.
 """
 
+import json
 import random
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,6 +74,13 @@ def vector_deck(png_dir: Path) -> list[Face]:
         box = _ink_box(pixels, int(0.125 * CARD_W), int((0.58 if name == "JK" else 0.30) * CARD_H))
         faces.append(Face(name, image, _two_corners(box)))
     return faces
+
+
+def own_deck(folder: Path) -> list[Face]:
+    """Your own cards, cut out of photos by crop_deck.py (only the cards it saved)."""
+    corners = json.loads((folder / "corners.json").read_text())
+    return [Face(name, Image.open(folder / f"{name}.png").convert("RGBA"), [tuple(b) for b in boxes])
+            for name, boxes in corners.items()]
 
 
 def _font(name: str, size: int):

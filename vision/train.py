@@ -4,6 +4,7 @@ Run it (in the training environment) with:
     python vision/train.py                # start training (about 10-15 hours on a laptop CPU)
     python vision/train.py --resume       # carry on after an interruption
     python vision/train.py --export-only  # just turn the finished model into models/card_detector.onnx
+    python vision/train.py --weights old_best.pt  # start from an earlier trained detector, not YOLO11n
 
 In plain words: we start from YOLO11n, a small detector already trained on
 everyday photos (people, cars, cups...), so it already knows edges, shapes
@@ -62,6 +63,7 @@ def main() -> None:
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--epochs", type=int, default=30)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--weights", default="yolo11n.pt", help="detector to start from (default: YOLO11n)")
     parser.add_argument("--export-only", action="store_true")
     args = parser.parse_args()
     if args.export_only:
@@ -72,7 +74,7 @@ def main() -> None:
         if args.resume:
             YOLO(str(find_weights(args.root, "last.pt"))).train(resume=True)
         else:
-            YOLO("yolo11n.pt").train(
+            YOLO(args.weights).train(
                 data=str(args.root / "dataset" / "data.yaml"), epochs=args.epochs, imgsz=IMGSZ, batch=16,
                 device="cpu", project=str(args.root / "runs"), name="card_detector", exist_ok=True,
                 fliplr=0.0, degrees=0.0, close_mosaic=5, patience=0, seed=0, plots=True)

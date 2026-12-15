@@ -9,7 +9,9 @@ we make our own. Each picture is built like a photo of a real hand:
 1. A background: a plain or patterned table, wood stripes, felt, clutter.
 2. Cards laid out the way people hold or lay them: a fan in the hand (each
    card overlapping the last, so only its top-left corner shows), a row on
-   the table, or a loose scatter. All cards in one picture share a deck style.
+   the table, or a loose scatter. All cards in one picture share a deck style:
+   the public-domain deck, a drawn deck, or (with --own-deck) your own cards,
+   photographed and cut out by crop_deck.py, in OWN_SHARE of the pictures.
 3. Shadows under the cards, sometimes a "thumb" over the bottom of the fan.
 4. Then the whole picture is tilted (perspective), lit unevenly, blurred,
    given noise and saved as a JPEG at random quality, like a phone photo.
@@ -37,11 +39,12 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from card_faces import CARD_H, CARD_W, CLASSES, drawn_face, vector_deck
+from card_faces import CARD_H, CARD_W, CLASSES, drawn_face, own_deck, vector_deck
 
 SIZE = 640
 DEFAULT_ROOT = Path.home() / "500-vision"
 DECK_ZIP = "https://github.com/notpeter/Vector-Playing-Cards/archive/refs/heads/master.zip"
+OWN_SHARE = 0.4  # share of pictures made with your own deck, when there is one
 FIVE_HUNDRED = [c for c in CLASSES if c[:-1] not in ("2", "3", "4") or c in ("4D", "4H")]  # 43 cards, JK too
 
 
@@ -154,10 +157,13 @@ def transform(points: np.ndarray, m: np.ndarray) -> np.ndarray:
 
 # ---- one picture --------------------------------------------------------------------
 
-def make_scene(rng: random.Random, deck_faces: dict, names=None, kinds=None) -> tuple[np.ndarray, list]:
+def make_scene(rng: random.Random, deck_faces: dict, names=None, kinds=None,
+               own_faces: dict | None = None) -> tuple[np.ndarray, list]:
     """A picture (RGB uint8) and its labels [(class, quad of 4 points), ...].
 
-    names: the cards to show (default: random); kinds: layouts to pick from (default: any).
+    names: the cards to show (default: random); kinds: layouts to pick from (default: any);
+    own_faces: your own deck's cards, used in OWN_SHARE of the pictures (default: none).
+    Without own_faces it makes exactly the same pictures as before, so old test sets stay the same.
     """
     canvas = background(rng)
     owner = np.full((SIZE, SIZE), -1, np.int16)  # which card is on top at each pixel
@@ -166,11 +172,18 @@ def make_scene(rng: random.Random, deck_faces: dict, names=None, kinds=None) -> 
         pool = FIVE_HUNDRED if rng.random() < 0.8 else CLASSES
         names = rng.sample(pool, n)
     n = len(names)
+    own = bool(own_faces) and rng.random() < OWN_SHARE
+    if own and not set(names) <= set(own_faces):  # your deck has only its own cards (no 2s or 3s)
+        names = rng.sample(sorted(own_faces), min(n, len(own_faces)))
+        n = len(names)
     style = rng.randrange(10**9) if rng.random() < 0.6 else None  # None: the public-domain deck
     mats = layout(rng, n, kinds)
     corners = []
     for i, (name, m) in enumerate(zip(names, mats)):
-        face = deck_faces[name] if style is None else drawn_face(name, random.Random(style))  # same style each card
+        if own:
+            face = own_faces[name]
+        else:
+            face = deck_faces[name] if style is None else drawn_face(name, random.Random(style))  # same style
         rgba = np.asarray(face.image, np.float32)
         warped = cv2.warpPerspective(rgba, m, (SIZE, SIZE), flags=cv2.INTER_AREA if m[0, 0] < 1 else cv2.INTER_LINEAR)
         alpha = warped[..., 3:] / 255.0
@@ -246,31 +259,33 @@ def yolo_lines(labels: list) -> list[str]:
     return lines
 
 
-_FACES = None  # each worker process loads the public-domain deck once
+_FACES = _OWN = None  # each worker process loads the decks once
 
 
-def _init_worker(png_dir: Path) -> None:
-    global _FACES
+def _init_worker(png_dir: Path, own_dir: Path | None) -> None:
+    global _FACES, _OWN
     _FACES = {f.name: f for f in vector_deck(png_dir)}
+    _OWN = {f.name: f for f in own_deck(own_dir)} if own_dir else None
 
 
 def _make_one(job) -> int:
     split, k, seed, images, labels_dir = job
     rng = random.Random(seed * 1_000_003 + k)  # picture k is always the same picture
-    img, labels = camera(rng, *make_scene(rng, _FACES))
+    img, labels = camera(rng, *make_scene(rng, _FACES, own_faces=_OWN))
     lines = yolo_lines(labels)
     Image.fromarray(img).save(images / f"{split}_{k:05d}.jpg", quality=95)
     (labels_dir / f"{split}_{k:05d}.txt").write_text("\n".join(lines))
     return len(lines)
 
 
-def write_split(out: Path, split: str, count: int, seed: int, png_dir: Path, workers: int) -> int:
+def write_split(out: Path, split: str, count: int, seed: int, png_dir: Path, workers: int,
+                own_dir: Path | None = None) -> int:
     images, labels_dir = out / "images" / split, out / "labels" / split
     for folder in (images, labels_dir):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
     jobs = [(split, k, seed, images, labels_dir) for k in range(count)]
-    with Pool(workers, initializer=_init_worker, initargs=(png_dir,)) as pool:
+    with Pool(workers, initializer=_init_worker, initargs=(png_dir, own_dir)) as pool:
         return sum(pool.imap_unordered(_make_one, jobs, chunksize=16))
 
 
@@ -279,12 +294,17 @@ def main() -> None:
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--train", type=int, default=6000)
     parser.add_argument("--val", type=int, default=600)
+    parser.add_argument("--own-deck", action="store_true",
+                        help="also use your own cards, from crop_deck.py (<root>/sources/own-deck)")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2))
     args = parser.parse_args()
     png_dir = get_vector_deck(args.root)
+    own_dir = args.root / "sources" / "own-deck" if args.own_deck else None
+    if own_dir and not (own_dir / "corners.json").exists():
+        raise SystemExit(f"No cut-out cards in {own_dir}: run crop_deck.py first")
     out = args.root / "dataset"
     for split, count, seed in (("train", args.train, 1), ("val", args.val, 2)):
-        corners = write_split(out, split, count, seed, png_dir, args.workers)
+        corners = write_split(out, split, count, seed, png_dir, args.workers, own_dir)
         print(f"{split}: {count} pictures, {corners} labelled corners")
     names = "\n".join(f"  {i}: {name}" for i, name in enumerate(CLASSES))
     (out / "data.yaml").write_text(f"path: {out.as_posix()}\ntrain: images/train\nval: images/val\nnames:\n{names}\n")
