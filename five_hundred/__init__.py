@@ -7,4 +7,5 @@ scoring.py  hand scores, the 490 cap, and when the game ends
 game.py     Hand (one deal, step by step) and Game (hands until 500 / -500)
 players.py  a random computer player
 simulate.py plays thousands of random hands and checks nothing breaks
+hand_record.py  one played hand from your seat: save, load, replay, flag illegal plays
 """
